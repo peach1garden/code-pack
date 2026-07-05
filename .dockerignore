@@ -1,0 +1,90 @@
+# -------------------------------------------------
+# Base: reuse patterns from .gitignore
+# -------------------------------------------------
+
+# Operating-system
+.DS_Store
+Thumbs.db
+
+# Editor / IDE settings
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Python virtual-envs & tooling
+.venv*/
+venv/
+.python-version
+__pycache__/
+*.py[cod]
+*.egg-info/
+*.egg
+.ruff_cache/
+.mypy_cache/
+.nox/
+.tox/
+.hypothesis/
+
+# Test artifacts & coverage
+.pytest_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# Build, distribution & docs
+build/
+dist/
+*.wheel
+
+# JavaScript / Node tooling
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Logs & runtime output
+*.log
+logs/
+*.tmp
+tmp/
+temp/
+
+# Project-specific files
+history.txt
+digest.txt
+pytest-full-out.txt
+pytest-*.txt
+repomix-output.*
+
+# Local overrides & secrets
+.env
+.env.*
+!.env.example
+
+# -------------------------------------------------
+# Extra for Docker
+# -------------------------------------------------
+
+# Git history
+.git/
+.gitignore
+
+# Tests
+tests/
+
+# Docs
+docs/
+*.md
+LICENSE
+
+# Docker files
+.dockerignore
+Dockerfile*
+
+# -------------------------------------------------
+# Files required during build
+# -------------------------------------------------
+!pyproject.toml
+!src/

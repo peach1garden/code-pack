@@ -1,0 +1,160 @@
+{% from 'components/_tooltip.jinja' import tooltip %}
+<div class="mt-10">
+    <!-- Error Message (hidden by default) -->
+    <div id="results-error" style="display:none"></div>
+    <!-- Loading Spinner (hidden by default) -->
+    <div id="results-loading" style="display:none">
+        <div class="relative mt-10">
+            <div class="w-full h-full absolute inset-0 bg-black rounded-xl translate-y-2 translate-x-2"></div>
+            <div class="bg-[#fafafa] rounded-xl border-[3px] border-gray-900 p-6 relative z-20 flex flex-col items-center space-y-4">
+                <div class="loader border-8 border-[#fff4da] border-t-8 border-t-[#ffc480] rounded-full w-16 h-16 animate-spin"></div>
+                <p id="loading-message" class="text-lg font-bold text-gray-900">{{ ui.loading.label }}</p>
+            </div>
+        </div>
+    </div>
+    <!-- Results Section (hidden by default) -->
+    <div id="results-section" style="display:none">
+        <div class="relative">
+            <div class="w-full h-full absolute inset-0 bg-gray-900 rounded-xl translate-y-2 translate-x-2"></div>
+            <div class="bg-[#fafafa] rounded-xl border-[3px] border-gray-900 p-6 relative z-20 space-y-6">
+                <!-- Security alerts (Repomix path, Phase 3+ data) -->
+                <div id="security-alert-block" style="display:none"
+                     class="p-4 bg-red-50 border-[3px] border-red-400 rounded-lg">
+                    <div class="flex items-center gap-2 mb-2">
+                        <h3 class="text-base font-bold text-red-800">{{ ui.security_alert.label }}</h3>
+                        {{ tooltip(ui.security_alert.tooltip) }}
+                    </div>
+                    <ul id="security-alert-list" class="list-disc pl-5 text-sm text-red-700 space-y-1"></ul>
+                </div>
+                <!-- Top files by size (Repomix metadata, Phase 3+ data) -->
+                <div id="top-files-block" style="display:none">
+                    <div class="flex items-center gap-2 mb-2">
+                        <h3 class="text-base font-bold text-gray-900">{{ ui.top_files.label }}</h3>
+                        {{ tooltip(ui.top_files.tooltip) }}
+                    </div>
+                    <ul id="top-files-list" class="text-sm text-gray-700 space-y-1 font-mono"></ul>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-6">
+                    <div class="md:col-span-5">
+                        <div class="flex justify-between items-center mb-4 py-2">
+                            <h3 class="text-lg font-bold text-gray-900">{{ ui.tab_summary.label }}</h3>
+                        </div>
+                        <div class="relative">
+                            <div class="w-full h-full rounded bg-gray-900 translate-y-1 translate-x-1 absolute inset-0"></div>
+                            <textarea id="result-summary"
+                                      class="w-full h-[160px] p-4 bg-[#fff4da] border-[3px] border-gray-900 rounded font-mono text-sm resize-none focus:outline-none relative z-10"
+                                      readonly></textarea>
+                        </div>
+                        <div class="relative mt-4 inline-block group ml-4">
+                            <div class="w-full h-full rounded bg-gray-900 translate-y-1 translate-x-1 absolute inset-0"></div>
+                            <button type="button"
+                                    onclick="copyFullDigest()"
+                                    class="inline-flex items-center px-4 py-2 bg-[#ffc480] border-[3px] border-gray-900 text-gray-900 rounded group-hover:-translate-y-px group-hover:-translate-x-px transition-transform relative z-10">
+                                <svg class="w-4 h-4 mr-2"
+                                     fill="none"
+                                     stroke="currentColor"
+                                     viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
+                                </svg>
+                                {{ ui.btn_copy_all.label }}
+                            </button>
+                        </div>
+                        <div class="relative mt-4 inline-block group ml-4">
+                            <div class="w-full h-full rounded bg-gray-900 translate-y-1 translate-x-1 absolute inset-0"></div>
+                            <button type="button"
+                                    onclick="downloadFullDigest()"
+                                    class="inline-flex items-center px-4 py-2 bg-[#ffc480] border-[3px] border-gray-900 text-gray-900 rounded group-hover:-translate-y-px group-hover:-translate-x-px transition-transform relative z-10">
+                                <svg class="w-4 h-4 mr-2"
+                                     fill="none"
+                                     stroke="currentColor"
+                                     viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                </svg>
+                                {{ ui.btn_download.label }}
+                            </button>
+                        </div>
+                    </div>
+                    <div class="md:col-span-7">
+                        <div class="flex justify-between items-center mb-4">
+                            <h3 class="text-lg font-bold text-gray-900">{{ ui.tab_tree.label }}</h3>
+                            <div class="relative group">
+                                <div class="w-full h-full rounded bg-gray-900 translate-y-1 translate-x-1 absolute inset-0"></div>
+                                <button type="button"
+                                        onclick="copyText('directory-structure')"
+                                        class="px-4 py-2 bg-[#ffc480] border-[3px] border-gray-900 text-gray-900 rounded group-hover:-translate-y-px group-hover:-translate-x-px transition-transform relative z-10 flex items-center gap-2">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
+                                    </svg>
+                                    {{ ui.btn_copy.label }}
+                                </button>
+                            </div>
+                        </div>
+                        <div class="relative">
+                            <div class="w-full h-full rounded bg-gray-900 translate-y-1 translate-x-1 absolute inset-0"></div>
+                            <div class="directory-structure w-full p-4 bg-[#fff4da] border-[3px] border-gray-900 rounded font-mono text-sm resize-y focus:outline-none relative z-10 h-[215px] overflow-auto"
+                                 id="directory-structure-container"
+                                 readonly>
+                                <input type="hidden" id="directory-structure-content" value="" />
+                                <pre id="directory-structure-pre"></pre>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <!-- Content / file list tabs -->
+                <div>
+                    <div class="flex flex-wrap gap-2 mb-4 border-b-[3px] border-gray-200 pb-2">
+                        <button type="button"
+                                id="tab-btn-content"
+                                onclick="showResultTab('content')"
+                                class="result-tab-btn px-4 py-2 text-sm font-bold border-[3px] border-gray-900 bg-[#ffc480] text-gray-900 rounded">
+                            {{ ui.tab_content.label }}
+                        </button>
+                        <button type="button"
+                                id="tab-btn-files"
+                                onclick="showResultTab('files')"
+                                class="result-tab-btn px-4 py-2 text-sm font-medium border-[3px] border-gray-300 bg-white text-gray-700 rounded flex items-center gap-1">
+                            {{ ui.tab_files.label }}
+                            {{ tooltip(ui.tab_files.tooltip) }}
+                        </button>
+                    </div>
+                    <div id="result-tab-content">
+                        <div class="flex justify-end mb-4">
+                            <div class="relative group">
+                                <div class="w-full h-full rounded bg-gray-900 translate-y-1 translate-x-1 absolute inset-0"></div>
+                                <button type="button"
+                                        onclick="copyText('result-text')"
+                                        class="px-4 py-2 bg-[#ffc480] border-[3px] border-gray-900 text-gray-900 rounded group-hover:-translate-y-px group-hover:-translate-x-px transition-transform relative z-10 flex items-center gap-2">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
+                                    </svg>
+                                    {{ ui.btn_copy.label }}
+                                </button>
+                            </div>
+                        </div>
+                        <div class="relative">
+                            <div class="w-full h-full rounded bg-gray-900 translate-y-1 translate-x-1 absolute inset-0"></div>
+                            <textarea id="result-content"
+                                      class="result-text w-full p-4 bg-[#fff4da] border-[3px] border-gray-900 rounded font-mono text-sm resize-y focus:outline-none relative z-10"
+                                      style="min-height: 600px"
+                                      readonly></textarea>
+                        </div>
+                    </div>
+                    <div id="result-tab-files" style="display:none">
+                        <p id="files-tab-empty" class="text-sm text-gray-600 mb-4">勾选需要的文件后，点击「重新打包选中项」缩小结果体积。</p>
+                        <div id="files-list-container" class="max-h-96 overflow-y-auto border-[3px] border-gray-200 rounded p-3 bg-white font-mono text-sm space-y-1"></div>
+                        <div class="mt-4">
+                            <button type="button"
+                                    id="btn-repack"
+                                    disabled
+                                    onclick="handleRepack()"
+                                    class="px-4 py-2 bg-gray-200 border-[3px] border-gray-400 text-gray-500 rounded cursor-not-allowed flex items-center gap-1">
+                                {{ ui.btn_repack.label }}
+                                {{ tooltip(ui.btn_repack.tooltip) }}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

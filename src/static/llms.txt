@@ -1,0 +1,36 @@
+# Gitingest Repomix 中文自托管版
+
+Gitingest turns a Git repository or local source tree into a prompt-ready text digest for LLMs.
+
+This fork keeps the native Python engine as the default path and uses Repomix only for advanced pack options such as XML, Markdown, Plain output, compression, comment stripping, empty-line stripping, line numbers, and parsable output.
+
+## Programmatic Use
+
+Prefer CLI or Python integration for agents and automation.
+
+```bash
+gitingest https://github.com/user/repo -o -
+gitingest ./my-project --output-style xml --compress
+```
+
+```python
+from gitingest import ingest
+
+summary, tree, content = ingest("https://github.com/user/repo")
+```
+
+## Self-hosted API
+
+- `POST /api/ingest`: pack a remote Git repository.
+- `POST /api/repack`: repack selected files from a previous result.
+- `POST /api/ingest/upload`: pack uploaded ZIP or folder content.
+- `GET /health`: health check.
+- `GET /docs`: API documentation.
+
+## Notes for Agents
+
+- The Web UI is intended for humans. Use the CLI or API for automation.
+- Private GitHub repositories can use `GITHUB_TOKEN` or the request token field.
+- Default digest mode does not require Node.js.
+- Advanced Repomix options require Node.js 22+ and `repomix`.
+- Do not send real secrets into public model contexts.

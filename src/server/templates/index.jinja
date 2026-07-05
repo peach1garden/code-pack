@@ -1,0 +1,27 @@
+{% extends "base.jinja" %}
+{% block content %}
+    <div class="mb-8">
+        <div class="relative w-full flex sm:flex-row flex-col justify-center sm:items-center">
+            {# Title & Sparkles #}
+            <h1 class="landing-page-title">
+                AI 友好的<span class="text-[#FE4A60]">代码库</span>
+            </h1>
+            <img src="/static/svg/sparkle-red.svg" class="sparkle-red no-drag">
+            <img src="/static/svg/sparkle-green.svg" class="sparkle-green no-drag">
+        </div>
+        <p class="intro-text mt-8">把任意 Git 仓库转成简洁的代码文本摘要。</p>
+        <p class="intro-text mt-0">方便整份交给大模型阅读与分析。</p>
+    </div>
+    {% if error_message %}
+        <div class="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg text-red-700"
+             id="error-message"
+             data-message="{{ error_message }}">{{ error_message }}</div>
+    {% endif %}
+    {% with show_examples=false %}
+        {% include 'components/git_form.jinja' %}
+    {% endwith %}
+    <p class="text-gray-600 text-sm max-w-2xl mx-auto text-center mt-4">
+        GitHub 链接里把 hub 换成 ingest，即可快速打开本页。
+    </p>
+    {% include 'components/result.jinja' %}
+{% endblock %}

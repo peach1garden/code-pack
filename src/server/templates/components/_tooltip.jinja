@@ -1,0 +1,37 @@
+{# Reusable hover/click tooltip matching PAT field styling in git_form.jinja #}
+{% macro tooltip(text, multiline=false) -%}
+    <span class="relative inline-flex shrink-0 items-center ml-1 align-middle">
+        <button type="button"
+                class="tooltip-trigger w-4 h-4 text-gray-600 cursor-pointer peer focus:outline-none"
+                aria-label="说明">
+            <svg class="w-4 h-4 pointer-events-none"
+                 xmlns="http://www.w3.org/2000/svg"
+                 fill="none"
+                 viewBox="0 0 24 24"
+                 stroke="currentColor"
+                 stroke-width="2">
+                <circle cx="12" cy="12" r="10" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 16v-4m0-4h.01" />
+            </svg>
+        </button>
+        <div class="tooltip-panel absolute bottom-full mb-2 left-1/2 -translate-x-1/2 z-50 w-max min-w-[11rem] max-w-[18rem] bg-gray-900 text-white text-xs leading-relaxed py-1.5 px-2.5 rounded shadow-lg opacity-0 pointer-events-none peer-hover:opacity-100 peer-hover:pointer-events-auto transition-opacity duration-200 whitespace-normal text-left break-words">
+            {% if multiline %}
+                <ul class="list-disc pl-4 space-y-0.5">
+                    {% for line in text.split('；') %}
+                        <li>{{ line }}</li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                {{ text }}
+            {% endif %}
+        </div>
+    </span>
+{%- endmacro %}
+
+{# Label + optional tooltip helper #}
+{% macro label_with_tooltip(key) -%}
+    {{ ui[key].label }}
+    {% if ui[key].tooltip is defined %}
+        {{ tooltip(ui[key].tooltip) }}
+    {% endif %}
+{%- endmacro %}

@@ -1,0 +1,290 @@
+{% from 'components/_tooltip.jinja' import tooltip, label_with_tooltip %}
+<div class="relative">
+    <div class="w-full h-full absolute inset-0 bg-gray-900 rounded-xl translate-y-2 translate-x-2"></div>
+    <div class="rounded-xl relative z-20 p-6 sm:p-8 border-[3px] border-gray-900 bg-[#fff4da]">
+        <img src="https://cdn.devdojo.com/images/january2023/shape-1.png"
+             class="absolute md:block hidden left-0 h-[4.5rem] w-[4.5rem] bottom-0 -translate-x-full ml-3"
+             alt="">
+        <div id="advancedSlowHint"
+             class="hidden mb-5 p-3 bg-amber-50 border-[2px] border-amber-400 rounded text-amber-900 text-sm">
+            {{ ui.advanced_slow_hint.label }}
+        </div>
+
+        {# ── 远程仓库 ── #}
+        <form id="ingestForm" method="post" onsubmit="handleSubmit(event, true)" class="space-y-5">
+            <div class="flex flex-col sm:flex-row gap-3 sm:gap-4 sm:items-stretch">
+                <div class="relative flex-1 min-w-0">
+                    <div class="w-full h-full rounded bg-gray-900 translate-y-1 translate-x-1 absolute inset-0 z-10"></div>
+                    <input type="text"
+                           name="input_text"
+                           id="input_text"
+                           placeholder="{{ ui.input_url.placeholder }}"
+                           value="{{ repo_url if repo_url else '' }}"
+                           required
+                           aria-label="{{ ui.input_url.label }}"
+                           class="border-[3px] w-full relative z-20 border-gray-900 placeholder-gray-600 text-base sm:text-lg font-normal focus:outline-none py-3 px-4 sm:px-5 rounded bg-[#E8F0FE]">
+                </div>
+                <div class="relative flex-shrink-0 group sm:w-auto w-full">
+                    <div class="w-full h-full rounded bg-gray-800 translate-y-1 translate-x-1 absolute inset-0 z-10"></div>
+                    <button type="submit"
+                            data-original-label="{{ ui.btn_ingest.label }}"
+                            class="py-3 rounded px-6 sm:px-8 group-hover:-translate-y-px group-hover:-translate-x-px ease-out duration-300 z-20 relative w-full border-[3px] border-gray-900 font-semibold bg-[#ffc480] tracking-wide text-base sm:text-lg text-gray-900 whitespace-nowrap">
+                        {{ ui.btn_ingest.label }}
+                    </button>
+                </div>
+            </div>
+
+            <input type="hidden" name="pattern_type" id="pattern_type" value="exclude">
+            <input type="hidden" name="pattern" id="pattern" value="">
+
+            {# ── 打包选项 ── #}
+            <div id="controlsRow"
+                 class="rounded-lg border-2 border-gray-200 bg-[#fef8eb] p-4 sm:p-5 space-y-5">
+                <p class="text-xs font-bold uppercase tracking-wider text-gray-500">{{ ui.section_options.label }}</p>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div class="w-full">
+                        <label for="include_patterns" class="block text-gray-800 mb-1.5 text-sm font-semibold">
+                            {{ label_with_tooltip('pattern_include') }}
+                        </label>
+                        <div class="relative w-full">
+                            <div class="w-full h-full rounded bg-gray-900 translate-y-0.5 translate-x-0.5 absolute inset-0 z-10"></div>
+                            <input type="text"
+                                   id="include_patterns"
+                                   name="include_patterns"
+                                   placeholder="{{ ui.pattern_include.placeholder }}"
+                                   value="{{ include_patterns if include_patterns is defined else '' }}"
+                                   class="border-[3px] w-full relative z-20 border-gray-900 py-2 px-3 rounded bg-[#E8F0FE] focus:outline-none text-sm">
+                        </div>
+                    </div>
+                    <div class="w-full">
+                        <label for="ignore_patterns" class="block text-gray-800 mb-1.5 text-sm font-semibold">
+                            {{ label_with_tooltip('pattern_exclude') }}
+                        </label>
+                        <div class="relative w-full">
+                            <div class="w-full h-full rounded bg-gray-900 translate-y-0.5 translate-x-0.5 absolute inset-0 z-10"></div>
+                            <input type="text"
+                                   id="ignore_patterns"
+                                   name="ignore_patterns"
+                                   placeholder="{{ ui.pattern_exclude.placeholder }}"
+                                   value="{{ ignore_patterns if ignore_patterns is defined else '' }}"
+                                   class="border-[3px] w-full relative z-20 border-gray-900 py-2 px-3 rounded bg-[#E8F0FE] focus:outline-none text-sm">
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <label for="file_size" class="block text-gray-800 mb-1.5 text-sm font-semibold">
+                        {{ label_with_tooltip('max_file_size') }}
+                        <span id="size_value" class="font-bold">50kB</span>
+                    </label>
+                    <input type="range"
+                           id="file_size"
+                           min="1"
+                           max="500"
+                           required
+                           value="{{ default_max_file_size }}"
+                           class="w-full h-3 bg-[#FAFAFA] bg-no-repeat bg-[length:50%_100%] bg-[#ebdbb7] appearance-none border-[3px] border-gray-900 rounded-sm focus:outline-none bg-gradient-to-r from-[#FE4A60] to-[#FE4A60] [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:h-7 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:rounded-sm [&::-webkit-slider-thumb]:cursor-pointer [&::-webkit-slider-thumb]:border-solid [&::-webkit-slider-thumb]:border-[3px] [&::-webkit-slider-thumb]:border-gray-900 [&::-webkit-slider-thumb]:shadow-[2px_2px_0_#000]">
+                    <input type="hidden" id="max_file_size_kb" name="max_file_size" value="">
+                </div>
+
+                <div class="flex flex-col gap-3">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <label for="showAccessSettings"
+                               class="flex gap-2 text-gray-900 cursor-pointer text-sm font-semibold">
+                            <div class="relative w-6 h-6 flex-shrink-0">
+                                <input type="checkbox"
+                                       id="showAccessSettings"
+                                       onchange="toggleAccessSettings()"
+                                       {% if token %}checked{% endif %}
+                                       class="cursor-pointer peer appearance-none w-full h-full rounded-sm border-[3px] border-current bg-white m-0 text-current shadow-[2px_2px_0_currentColor]" />
+                                <span class="absolute inset-0 w-3 h-3 m-auto scale-0 transition-transform duration-150 ease-in-out shadow-[inset_1rem_1rem_#FE4A60] bg-[CanvasText] origin-bottom-left peer-checked:scale-100"
+                                      style="clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%)"></span>
+                            </div>
+                            {{ label_with_tooltip('pat_private') }}
+                        </label>
+                        <span class="badge-new">NEW</span>
+                    </div>
+                    <div id="accessSettingsContainer"
+                         class="{% if not token %}hidden {% endif %}w-full max-w-xl">
+                        <div class="relative w-full">
+                            <div class="w-full h-full rounded bg-gray-900 translate-y-1 translate-x-1 absolute inset-0 z-10"></div>
+                            <div class="flex relative z-20 border-[3px] border-gray-900 rounded bg-white">
+                                <input id="token"
+                                       type="password"
+                                       name="token"
+                                       placeholder="{{ ui.pat_token.placeholder }}"
+                                       value="{{ token if token else '' }}"
+                                       class="py-2 pl-2 pr-8 bg-[#E8F0FE] focus:outline-none w-full rounded text-sm">
+                                <span class="absolute right-3 top-1/2 -translate-y-1/2">
+                                    <svg class="w-4 h-4 text-gray-600 cursor-pointer peer"
+                                         xmlns="http://www.w3.org/2000/svg"
+                                         fill="none"
+                                         viewBox="0 0 24 24"
+                                         stroke="currentColor"
+                                         stroke-width="2">
+                                        <circle cx="12" cy="12" r="10" />
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 16v-4m0-4h.01" />
+                                    </svg>
+                                    <div class="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 bg-gray-900 text-white text-xs leading-tight py-1 px-2 rounded shadow-lg opacity-0 pointer-events-none peer-hover:opacity-100 peer-hover:pointer-events-auto transition-opacity duration-200 whitespace-nowrap max-w-[14rem]">
+                                        <ul class="list-disc pl-4 text-left">
+                                            <li>令牌不会保存在服务器</li>
+                                            <li>仅用于本次克隆，随后从内存清除</li>
+                                            <li>浏览器不会缓存令牌</li>
+                                            <li>处理完成后删除本地副本</li>
+                                        </ul>
+                                    </div>
+                                </span>
+                            </div>
+                        </div>
+                        <div class="mt-2">
+                            <a href="https://github.com/settings/tokens/new?description=gitingest&scopes=repo"
+                               target="_blank"
+                               rel="noopener noreferrer"
+                               class="text-sm text-gray-600 hover:text-gray-800 inline-flex items-center gap-1 underline">
+                                <span>{{ ui.pat_help.label }}</span>
+                                <svg class="w-3 h-3"
+                                     fill="none"
+                                     stroke="currentColor"
+                                     viewBox="0 0 24 24"
+                                     xmlns="http://www.w3.org/2000/svg">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                                </svg>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+
+                <details id="advancedOptions" class="group pt-1">
+                    <summary class="cursor-pointer select-none text-gray-900 font-semibold flex items-center gap-1.5 list-none text-sm">
+                        <span class="inline-block transition-transform group-open:rotate-90 text-xs">▶</span>
+                        {{ label_with_tooltip('advanced_section') }}
+                    </summary>
+                    <div class="mt-3 space-y-4 pl-3 border-l-2 border-gray-300">
+                        <fieldset>
+                            <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 mb-2">
+                                <span class="text-sm font-semibold text-gray-800">{{ ui.output_format_group.label }}</span>
+                                <button type="button"
+                                        id="resetPackOptionsBtn"
+                                        class="px-3 py-1.5 text-sm font-semibold text-gray-900 bg-white border-2 border-gray-900 rounded hover:bg-[#EBDBB7] transition-colors shrink-0"
+                                        title="{{ ui.btn_reset_options.tooltip }}">
+                                    {{ ui.btn_reset_options.label }}
+                                </button>
+                            </div>
+                            <div class="flex flex-wrap gap-x-4 gap-y-2">
+                                {% for style_key, style_val in [
+                                    ('output_digest', 'digest'),
+                                    ('output_xml', 'xml'),
+                                    ('output_markdown', 'markdown'),
+                                    ('output_plain', 'plain')
+                                ] %}
+                                    <label class="inline-flex items-center gap-1.5 text-sm text-gray-800 cursor-pointer">
+                                        <input type="radio"
+                                               name="output_style"
+                                               value="{{ style_val }}"
+                                               {% if style_val == 'digest' %}checked{% endif %}
+                                               class="advanced-option cursor-pointer">
+                                        {{ ui[style_key].label }}
+                                        {{ tooltip(ui[style_key].tooltip) }}
+                                    </label>
+                                {% endfor %}
+                            </div>
+                        </fieldset>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2">
+                            {% for opt_key, opt_name, opt_default in [
+                                ('opt_compress', 'compress', false),
+                                ('opt_remove_comments', 'remove_comments', false),
+                                ('opt_remove_empty_lines', 'remove_empty_lines', false),
+                                ('opt_line_numbers', 'show_line_numbers', false),
+                                ('opt_parsable', 'output_parsable', false),
+                                ('opt_file_summary', 'file_summary', true),
+                                ('opt_dir_structure', 'directory_structure', true)
+                            ] %}
+                                <label class="inline-flex items-center gap-1.5 text-sm text-gray-800 cursor-pointer">
+                                    <input type="checkbox"
+                                           name="{{ opt_name }}"
+                                           class="advanced-option cursor-pointer"
+                                           {% if opt_default %}checked{% endif %}>
+                                    {{ ui[opt_key].label }}
+                                    {{ tooltip(ui[opt_key].tooltip) }}
+                                </label>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </details>
+            </div>
+        </form>
+
+        {% if show_examples %}
+            <div id="exampleRepositories"
+                 class="{% if token %}lg:mt-0 {% endif %} mt-4">
+                <p class="opacity-70 mb-1">{{ ui.examples.label }}</p>
+                <div class="flex flex-wrap gap-2">
+                    {% for example in examples %}
+                        <button type="button"
+                                onclick="submitExample('{{ example.url }}')"
+                                class="px-4 py-1 bg-[#EBDBB7] hover:bg-[#FFC480] text-gray-900 rounded transition-colors duration-200 border-[3px] border-gray-900 relative hover:-translate-y-px hover:-translate-x-px">
+                            {{ example.name }}
+                        </button>
+                    {% endfor %}
+                </div>
+            </div>
+        {% endif %}
+
+        {# ── 分隔线：或 ── #}
+        <div class="relative my-7" role="separator" aria-label="{{ ui.section_divider.label }}">
+            <div class="absolute inset-0 flex items-center">
+                <div class="w-full border-t-2 border-dashed border-gray-300"></div>
+            </div>
+            <div class="relative flex justify-center">
+                <span class="bg-[#fff4da] px-4 text-sm font-semibold text-gray-500">{{ ui.section_divider.label }}</span>
+            </div>
+        </div>
+
+        {# ── 本地上传 ── #}
+        <div>
+            <div class="flex items-center gap-1 mb-1">
+                <h3 class="text-gray-900 font-semibold">{{ ui.upload_section.label }}</h3>
+                {{ tooltip(ui.upload_section.tooltip) }}
+            </div>
+            <p class="text-sm text-gray-600 mb-4">{{ ui.upload_hint.label }}</p>
+            <form id="uploadForm"
+                  class="flex flex-col gap-3"
+                  onsubmit="handleUploadSubmit(event)">
+                <div class="flex flex-col sm:flex-row gap-3 sm:gap-4 sm:items-stretch">
+                    <div class="flex flex-wrap gap-2 sm:gap-3 flex-1">
+                        <label class="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#EBDBB7] border-[3px] border-gray-900 rounded cursor-pointer hover:bg-[#FFC480] text-sm font-medium text-gray-900 transition-colors">
+                            <span>{{ ui.upload_zip.label }}</span>
+                            <input type="file" id="upload_zip" name="archive" accept=".zip,application/zip" class="hidden">
+                        </label>
+                        <label class="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#EBDBB7] border-[3px] border-gray-900 rounded cursor-pointer hover:bg-[#FFC480] text-sm font-medium text-gray-900 transition-colors">
+                            <span>{{ ui.upload_folder.label }}</span>
+                            <input type="file" id="upload_folder" name="files" webkitdirectory directory multiple class="hidden">
+                        </label>
+                    </div>
+                    <div class="relative flex-shrink-0 group sm:w-auto w-full">
+                        <div class="w-full h-full rounded bg-gray-800 translate-y-1 translate-x-1 absolute inset-0 z-10"></div>
+                        <button type="submit"
+                                id="uploadSubmitBtn"
+                                data-original-label="{{ ui.btn_upload.label }}"
+                                class="py-2.5 sm:py-3 rounded px-6 sm:px-8 group-hover:-translate-y-px group-hover:-translate-x-px ease-out duration-300 z-20 relative w-full border-[3px] border-gray-900 font-semibold bg-[#ffc480] text-gray-900 text-sm sm:text-base whitespace-nowrap">
+                            {{ ui.btn_upload.label }}
+                        </button>
+                    </div>
+                </div>
+                <div id="uploadSelection"
+                     class="hidden items-center gap-2 min-w-0 px-3 py-2 bg-[#E8F0FE] border-[3px] border-gray-900 rounded text-sm text-gray-900">
+                    <span id="uploadSelectionIcon" class="flex-shrink-0 text-base" aria-hidden="true">📦</span>
+                    <span id="uploadSelectionLabel" class="flex-1 min-w-0 truncate font-medium"></span>
+                    <button type="button"
+                            id="uploadSelectionClear"
+                            class="flex-shrink-0 w-6 h-6 flex items-center justify-center rounded border-2 border-gray-900 bg-white text-gray-700 hover:bg-[#FE4A60] hover:text-white hover:border-[#FE4A60] transition-colors text-sm leading-none font-bold"
+                            aria-label="{{ ui.upload_clear.label }}"
+                            title="{{ ui.upload_clear.label }}">×</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<script defer src="/static/js/git.js"></script>
+<script defer src="/static/js/git_form.js"></script>
