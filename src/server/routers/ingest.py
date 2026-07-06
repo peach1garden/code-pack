@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Union
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile, status
+from starlette.datastructures import UploadFile as StarletteUploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from prometheus_client import Counter
 
@@ -19,6 +20,7 @@ from gitingest.upload_utils import (
     humanize_upload_error,
     safe_extract_zip,
     save_uploaded_files,
+    zip_max_files,
 )
 from server.models import IngestRequest, RepackRequest
 from server.routers_utils import COMMON_INGEST_RESPONSES, _perform_ingestion, _perform_repack, _wrap_ingest_result
@@ -66,6 +68,23 @@ def _pack_options_from_form(
         include_patterns=(include_patterns or "").strip(),
         ignore_patterns=(ignore_patterns or "").strip(),
     )
+
+
+def _upload_multipart_limits() -> tuple[int, int]:
+    """Return Starlette multipart parser limits aligned with app upload guards."""
+    return max(zip_max_files() + 100, 1000), 100
+
+
+def _form_text(form: object, key: str) -> str | None:
+    value = form.get(key)  # type: ignore[attr-defined]
+    if value is None or isinstance(value, (StarletteUploadFile, UploadFile)):
+        return None
+    return str(value)
+
+
+def _form_upload_files(form: object) -> list[UploadFile]:
+    items = form.getlist("files")  # type: ignore[attr-defined]
+    return [item for item in items if isinstance(item, (StarletteUploadFile, UploadFile))]
 
 
 @router.post("/api/ingest", responses=COMMON_INGEST_RESPONSES)
@@ -117,20 +136,7 @@ async def api_repack(
 @router.post("/api/ingest/upload", responses=COMMON_INGEST_RESPONSES)
 @limiter.limit("10/minute")
 async def api_ingest_upload(
-    request: Request,  # noqa: ARG001 (unused-function-argument) # pylint: disable=unused-argument
-    max_file_size: int = Form(DEFAULT_FILE_SIZE_KB),
-    archive: UploadFile | None = File(default=None),
-    files: list[UploadFile] | None = File(default=None),
-    output_style: str | None = Form(default=None),
-    compress: str | None = Form(default=None),
-    remove_comments: str | None = Form(default=None),
-    remove_empty_lines: str | None = Form(default=None),
-    show_line_numbers: str | None = Form(default=None),
-    output_parsable: str | None = Form(default=None),
-    file_summary: str | None = Form(default=None),
-    directory_structure: str | None = Form(default=None),
-    include_patterns: str | None = Form(default=None),
-    ignore_patterns: str | None = Form(default=None),
+    request: Request,
 ) -> JSONResponse:
     """Ingest an uploaded ZIP archive or folder and return processed content."""
     if is_s3_enabled():
@@ -140,6 +146,25 @@ async def api_ingest_upload(
         )
         upload_counter.labels(status=error.status_code).inc()
         return error
+
+    max_files_limit, max_fields_limit = _upload_multipart_limits()
+    form = await request.form(max_files=max_files_limit, max_fields=max_fields_limit)
+
+    max_file_size = int(_form_text(form, "max_file_size") or DEFAULT_FILE_SIZE_KB)
+    archive_field = form.get("archive")
+    archive = archive_field if isinstance(archive_field, (StarletteUploadFile, UploadFile)) else None
+    files = _form_upload_files(form)
+
+    output_style = _form_text(form, "output_style")
+    compress = _form_text(form, "compress")
+    remove_comments = _form_text(form, "remove_comments")
+    remove_empty_lines = _form_text(form, "remove_empty_lines")
+    show_line_numbers = _form_text(form, "show_line_numbers")
+    output_parsable = _form_text(form, "output_parsable")
+    file_summary = _form_text(form, "file_summary")
+    directory_structure = _form_text(form, "directory_structure")
+    include_patterns = _form_text(form, "include_patterns")
+    ignore_patterns = _form_text(form, "ignore_patterns")
 
     if (archive is None or not archive.filename) and not files:
         error = JSONResponse(
@@ -167,6 +192,12 @@ async def api_ingest_upload(
             finally:
                 zip_path.unlink(missing_ok=True)
         elif files:
+            max_files = zip_max_files()
+            file_count = sum(1 for item in files if item.filename)
+            if file_count > max_files:
+                msg = f"Too many uploaded files (max {max_files})"
+                raise UnsafeArchiveError(msg)
+
             payloads: list[tuple[str, bytes]] = []
             for item in files:
                 if not item.filename:

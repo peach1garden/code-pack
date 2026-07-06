@@ -176,6 +176,49 @@ def test_humanize_upload_error_respects_env_limit(monkeypatch: pytest.MonkeyPatc
     assert "200 MB" in message
 
 
+def test_humanize_upload_error_respects_file_count_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ZIP_MAX_FILES", "15000")
+    message = humanize_upload_error("Too many uploaded files (max 15000)")
+
+    assert "15000" in message
+
+
+def test_save_uploaded_files_respects_file_count_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ZIP_MAX_FILES", "2")
+    payloads = [("a.txt", b"a"), ("b.txt", b"b"), ("c.txt", b"c")]
+
+    with pytest.raises(UnsafeArchiveError, match="Too many uploaded files"):
+        save_uploaded_files(payloads, tmp_path / "upload")
+
+
+def test_save_uploaded_files_allows_files_within_env_limit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ZIP_MAX_FILES", "15000")
+    payloads = [(f"file{i}.txt", b"x") for i in range(3)]
+
+    save_uploaded_files(payloads, tmp_path / "upload")
+
+    assert len(list((tmp_path / "upload").glob("*.txt"))) == 3
+
+
+def test_api_upload_accepts_more_than_default_multipart_file_limit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from fastapi.testclient import TestClient
+
+    from server.main import app
+
+    monkeypatch.setenv("ZIP_MAX_FILES", "15000")
+    client = TestClient(app, base_url="http://localhost")
+    files = [("files", (f"proj/f{i}.txt", b"x", "text/plain")) for i in range(1500)]
+
+    response = client.post(
+        "/api/ingest/upload",
+        files=files,
+        data={"max_file_size": "5120", "output_style": "digest"},
+    )
+
+    assert "Maximum number of files is 1000" not in response.text
+    assert response.status_code == 200, response.text[:500]
+
+
 def test_parse_repomix_security_alerts_reads_stdout() -> None:
     from gitingest.file_metadata import parse_repomix_security_alerts
 

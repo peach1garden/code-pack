@@ -6,8 +6,13 @@ import os
 import threading
 from pathlib import Path
 
-import sentry_sdk
 from dotenv import load_dotenv
+
+# Load .env from project root (parent of src/), regardless of process cwd
+_PROJECT_ROOT = Path(__file__).resolve().parents[2]
+load_dotenv(_PROJECT_ROOT / ".env")
+
+import sentry_sdk
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -20,9 +25,6 @@ from server.metrics_server import start_metrics_server
 from server.routers import dynamic, index, ingest
 from server.server_config import get_version_info, templates
 from server.server_utils import limiter, rate_limit_exception_handler
-
-# Load environment variables from .env file
-load_dotenv()
 
 # Initialize logger for this module
 logger = get_logger(__name__)

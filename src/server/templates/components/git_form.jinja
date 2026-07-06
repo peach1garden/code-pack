@@ -286,5 +286,12 @@
         </div>
     </div>
 </div>
+{% set upload_limits = get_upload_limits() %}
+<script>
+window.UPLOAD_LIMITS = {
+    maxFiles: {{ upload_limits.max_files }},
+    maxUncompressedMb: {{ upload_limits.max_uncompressed_mb }},
+};
+</script>
 <script defer src="/static/js/git.js"></script>
 <script defer src="/static/js/git_form.js"></script>

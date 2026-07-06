@@ -7,6 +7,7 @@ from pathlib import Path
 
 from fastapi.templating import Jinja2Templates
 
+from gitingest.upload_utils import zip_max_files, zip_max_uncompressed_bytes
 from server.ui_strings_zh import get_ui_strings
 
 MAX_DISPLAY_SIZE: int = 300_000
@@ -52,7 +53,16 @@ def get_version_info() -> dict[str, str]:
     }
 
 
+def get_upload_limits() -> dict[str, int]:
+    """Return configured local upload guard limits for UI and API."""
+    return {
+        "max_files": zip_max_files(),
+        "max_uncompressed_mb": zip_max_uncompressed_bytes() // (1024 * 1024),
+    }
+
+
 # Use absolute path to templates directory
 templates_dir = Path(__file__).parent / "templates"
 templates = Jinja2Templates(directory=templates_dir)
 templates.env.globals["ui"] = get_ui_strings()
+templates.env.globals["get_upload_limits"] = get_upload_limits

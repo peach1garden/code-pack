@@ -43,7 +43,7 @@ Clone, PAT, S3 cache, and rate limits always run in `query_processor.py` before 
 
 ## Environment variables (common)
 
-See `.env.example` and README § Self-host. Repomix: `REPOMIX_ENABLED`, `REPOMIX_COMMAND`, `REPOMIX_TIMEOUT_SEC`, `REPOMIX_FALLBACK_NATIVE`. Upload: `ZIP_MAX_UNCOMPRESSED_MB` (default 100).
+See `.env.example` and README § Self-host. Repomix: `REPOMIX_ENABLED`, `REPOMIX_COMMAND`, `REPOMIX_TIMEOUT_SEC`, `REPOMIX_FALLBACK_NATIVE`. Upload: `ZIP_MAX_UNCOMPRESSED_MB` (default 100), `ZIP_MAX_FILES` (default 10000).
 
 ## Deep docs
 

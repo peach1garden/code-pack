@@ -165,7 +165,7 @@ UI_STRINGS: dict[str, UIEntry] = {
     },
     "upload_section": {
         "label": "本地上传",
-        "tooltip": "上传 ZIP 或整个文件夹，无需 Git 链接。解压后默认不超过 100 MB，可通过环境变量 ZIP_MAX_UNCOMPRESSED_MB 调整。",
+        "tooltip": "上传 ZIP 或整个文件夹，无需 Git 链接。默认不超过 100 MB、10000 个文件，可通过 ZIP_MAX_UNCOMPRESSED_MB、ZIP_MAX_FILES 调整。",
     },
     "upload_zip": {
         "label": "选择 ZIP",

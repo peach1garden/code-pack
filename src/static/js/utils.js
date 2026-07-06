@@ -491,6 +491,57 @@ function handleRepack() {
         });
 }
 
+function extractApiError(data, response) {
+    if (data && data.error) {
+        return String(data.error);
+    }
+
+    if (data && typeof data.detail === 'string') {
+        return data.detail;
+    }
+
+    if (data && Array.isArray(data.detail)) {
+        return data.detail.map((item) => item.msg || JSON.stringify(item)).join('；');
+    }
+
+    if (response && response.status >= 500) {
+        return '服务器处理失败，若文件夹很大请改用 ZIP 或缩小范围后重试。';
+    }
+
+    return '上传打包失败，请检查文件后重试。';
+}
+
+function getUploadLimits() {
+    const limits = window.UPLOAD_LIMITS || {};
+
+    return {
+        maxFiles: Number(limits.maxFiles) || 10000,
+        maxUncompressedMb: Number(limits.maxUncompressedMb) || 100,
+    };
+}
+
+function validateFolderUpload(files) {
+    const { maxFiles, maxUncompressedMb } = getUploadLimits();
+    const fileList = Array.from(files || []);
+    let totalBytes = 0;
+
+    fileList.forEach((file) => {
+        totalBytes += file.size || 0;
+    });
+
+    if (fileList.length > maxFiles) {
+        return `文件数量超过上限（最多 ${maxFiles} 个，当前 ${fileList.length} 个）。请排除 node_modules、.git、.venv 后重试，或在 .env 中提高 ZIP_MAX_FILES。`;
+    }
+
+    const totalMb = totalBytes / (1024 * 1024);
+
+    if (totalMb > maxUncompressedMb) {
+        return `上传内容总大小超过 ${maxUncompressedMb} MB 限制（当前 ${totalMb.toFixed(1)} MB）。请删除大文件后重试，或在 .env 中提高 ZIP_MAX_UNCOMPRESSED_MB。`;
+    }
+
+    return null;
+}
+
 function handleUploadSubmit(event) {
     event.preventDefault();
 
@@ -520,6 +571,14 @@ function handleUploadSubmit(event) {
     if (zipInput.files && zipInput.files[0]) {
         formData.append('archive', zipInput.files[0]);
     } else if (folderInput.files && folderInput.files.length > 0) {
+        const uploadError = validateFolderUpload(folderInput.files);
+
+        if (uploadError) {
+            showError(uploadError);
+
+            return;
+        }
+
         Array.from(folderInput.files).forEach((file) => {
             const relativePath = file.webkitRelativePath || file.name;
 
@@ -549,7 +608,7 @@ function handleUploadSubmit(event) {
             setButtonLoadingState(submitButton, false);
 
             if (!response.ok || data.error) {
-                showError(data.error || '上传打包失败，请检查文件后重试。');
+                showError(extractApiError(data, response));
 
                 return;
             }
@@ -558,7 +617,7 @@ function handleUploadSubmit(event) {
         })
         .catch((error) => {
             setButtonLoadingState(submitButton, false);
-            showError(String(error));
+            showError(`上传请求失败：${String(error)}。若文件很多，请改用 ZIP 或排除 node_modules/.git 后重试。`);
         });
 }
 

@@ -3,6 +3,7 @@ chcp 65001 >nul
 cd /d "%~dp0.."
 
 set LOG_LEVEL=INFO
+rem Upload limits: also configurable in .env (ZIP_MAX_FILES, ZIP_MAX_UNCOMPRESSED_MB)
 
 echo.
 echo  Gitingest 开发服务器

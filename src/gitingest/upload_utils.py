@@ -7,7 +7,7 @@ import shutil
 import zipfile
 from pathlib import Path
 
-ZIP_MAX_FILES = 10_000
+_DEFAULT_ZIP_MAX_FILES = 10_000
 ZIP_MAX_PATH_LENGTH = 200
 ZIP_MAX_COMPRESSION_RATIO = 100
 
@@ -16,6 +16,11 @@ def zip_max_uncompressed_bytes() -> int:
     """Return max allowed uncompressed upload size (bytes)."""
     mb = int(os.getenv("ZIP_MAX_UNCOMPRESSED_MB", "100"))
     return max(1, mb) * 1024 * 1024
+
+
+def zip_max_files() -> int:
+    """Return max allowed file count for uploaded folders and ZIP archives."""
+    return max(1, int(os.getenv("ZIP_MAX_FILES", str(_DEFAULT_ZIP_MAX_FILES))))
 
 
 def humanize_upload_error(message: str) -> str:
@@ -27,7 +32,12 @@ def humanize_upload_error(message: str) -> str:
     if "uncompressed size exceeds" in lower or "uploaded folder exceeds" in lower:
         return f"上传内容解压后总大小超过 {max_mb} MB 限制，请删除大文件、排除 node_modules/.git 后重试。"
     if "too many files" in lower or "too many uploaded files" in lower:
-        return f"文件数量超过上限（最多 {ZIP_MAX_FILES} 个）。"
+        return f"文件数量超过上限（最多 {zip_max_files()} 个）。"
+    if "maximum number of files is" in lower:
+        return (
+            f"浏览器上传的文件数超过服务端 multipart 限制（当前配置最多 {zip_max_files()} 个）。"
+            " 请排除 node_modules/.git 后重试，或改用 ZIP 上传。"
+        )
     if "unsafe path" in lower:
         return "压缩包或文件夹路径不安全，请检查是否包含非法路径。"
     if "compression ratio" in lower:
@@ -85,8 +95,8 @@ def safe_extract_zip(archive_path: Path, destination: Path) -> Path:
 
     with zipfile.ZipFile(archive_path) as zf:
         members = [info for info in zf.infolist() if not info.is_dir()]
-        if len(members) > ZIP_MAX_FILES:
-            msg = f"ZIP contains too many files (max {ZIP_MAX_FILES})"
+        if len(members) > zip_max_files():
+            msg = f"ZIP contains too many files (max {zip_max_files()})"
             raise UnsafeArchiveError(msg)
 
         for info in members:
@@ -121,8 +131,8 @@ def safe_extract_zip(archive_path: Path, destination: Path) -> Path:
 def save_uploaded_files(file_paths: list[tuple[str, bytes]], destination: Path) -> Path:
     """Write uploaded folder files preserving relative paths."""
     destination.mkdir(parents=True, exist_ok=True)
-    if len(file_paths) > ZIP_MAX_FILES:
-        msg = f"Too many uploaded files (max {ZIP_MAX_FILES})"
+    if len(file_paths) > zip_max_files():
+        msg = f"Too many uploaded files (max {zip_max_files()})"
         raise UnsafeArchiveError(msg)
 
     total_size = 0
