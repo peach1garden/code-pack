@@ -18,7 +18,7 @@ from gitingest.file_metadata import (
     parse_repomix_file_metrics,
 )
 from gitingest.ingestion import build_filesystem_tree, ingest_query
-from gitingest.output_formatter import format_directory_tree
+from gitingest.output_formatter import finalize_pack_output, format_directory_tree
 from gitingest.query_parser import parse_remote_repo
 from gitingest.repomix_bridge import RepomixBridgeError, repomix_pack, should_fallback_to_native
 from gitingest.schemas.pack_options import PackOptions
@@ -80,10 +80,11 @@ def _merge_pattern_inputs(
 async def _run_ingestion(
     query: IngestionQuery,
     pack_options: PackOptions,
-) -> tuple[str, str, str, list[FileEntry], list[str]]:
+) -> tuple[str, str, str, list[FileEntry], list[str], str]:
     """Run native or Repomix ingestion depending on pack options."""
     query.pack_options = pack_options
     security_alerts: list[str] = []
+    files: list[FileEntry] = []
 
     if pack_options.needs_repomix_engine():
         repomix_options = pack_options.with_query_patterns(
@@ -104,18 +105,25 @@ async def _run_ingestion(
                 tree = format_directory_tree(query, build_filesystem_tree(query))
             else:
                 tree = ""
-            return summary, tree, content, files, security_alerts
         except RepomixBridgeError:
             if should_fallback_to_native():
                 logger.warning("Repomix failed, falling back to native ingest", extra={"slug": query.slug})
                 summary, tree, content = ingest_query(query)
                 files = collect_files_from_tree(build_filesystem_tree(query))
-                return summary, tree, content, files, security_alerts
-            raise
+            else:
+                raise
+    else:
+        summary, tree, content = ingest_query(query)
+        files = collect_files_from_tree(build_filesystem_tree(query))
 
-    summary, tree, content = ingest_query(query)
-    files = collect_files_from_tree(build_filesystem_tree(query))
-    return summary, tree, content, files, security_alerts
+    summary, tree, content, digest_content = finalize_pack_output(
+        summary,
+        tree,
+        content,
+        files_count=len(files),
+        output_style=pack_options.output_style,
+    )
+    return summary, tree, content, files, security_alerts, digest_content
 
 
 def _mark_selected_files(files: list[FileEntry], selected_paths: set[str] | None = None) -> list[FileEntry]:
@@ -494,8 +502,10 @@ async def process_query(
         raise RuntimeError(msg)
 
     try:
-        summary, tree, content, files, security_alerts = await _run_ingestion(query, resolved_pack_options)
-        digest_content = tree + "\n" + content if tree else content
+        summary, tree, content, files, security_alerts, digest_content = await _run_ingestion(
+            query,
+            resolved_pack_options,
+        )
         _store_digest_content(
             query,
             clone_config,
@@ -637,8 +647,10 @@ async def process_local_query(
     input_text = query.url
 
     try:
-        summary, tree, content, files, security_alerts = await _run_ingestion(query, resolved_pack_options)
-        digest_content = tree + "\n" + content if tree else content
+        summary, tree, content, files, security_alerts, digest_content = await _run_ingestion(
+            query,
+            resolved_pack_options,
+        )
 
         local_txt_file = query.local_path.with_suffix(".txt")
         local_txt_file.write_text(digest_content, encoding="utf-8")

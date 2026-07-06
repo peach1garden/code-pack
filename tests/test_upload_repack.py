@@ -283,7 +283,7 @@ async def test_process_local_query_applies_include_patterns(tmp_path: Path, mock
 
     async def fake_run(query, pack_options):  # noqa: ANN001
         captured["include_patterns"] = query.include_patterns
-        return "summary", "tree", "content", [], []
+        return "summary", "tree", "content", [], [], "digest"
 
     mocker.patch("server.query_processor._run_ingestion", side_effect=fake_run)
 
@@ -296,6 +296,29 @@ async def test_process_local_query_applies_include_patterns(tmp_path: Path, mock
     assert isinstance(result, IngestSuccessResponse)
     assert captured["include_patterns"] is not None
     assert any("*.py" in pattern for pattern in captured["include_patterns"])
+
+
+@pytest.mark.asyncio
+async def test_process_local_query_digest_includes_ai_reader_notice(tmp_path: Path) -> None:
+    from server.models import IngestSuccessResponse
+    from server.query_processor import process_local_query
+
+    project = tmp_path / "proj"
+    project.mkdir()
+    (project / "main.py").write_text("x=1", encoding="utf-8")
+
+    result = await process_local_query(local_path=project, max_file_size=50)
+
+    assert isinstance(result, IngestSuccessResponse)
+    assert "[FOR AI READERS" in result.summary
+
+    digest_file = project.with_suffix(".txt")
+    assert digest_file.exists()
+    digest_text = digest_file.read_text(encoding="utf-8")
+    assert "[FOR AI READERS" in digest_text
+    assert digest_text.index("[FOR AI READERS") < 100
+    assert "Files analyzed:" in digest_text
+    assert "main.py" in digest_text
 
 
 @pytest.mark.asyncio
@@ -322,7 +345,7 @@ async def test_process_local_query_merges_gitignore_before_advanced_pack(
             ignore_patterns=query.ignore_patterns,
         )
         captured["repomix_ignore_patterns"] = synced_options.ignore_patterns
-        return "summary", "tree", "content", [], []
+        return "summary", "tree", "content", [], [], "digest"
 
     mocker.patch("server.query_processor._run_ingestion", side_effect=fake_run)
 

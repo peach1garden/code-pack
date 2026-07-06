@@ -131,6 +131,30 @@ def test_run_ingest_query(temp_directory: Path, sample_query: IngestionQuery) ->
     assert "dir2/file_dir2.txt" in content
 
 
+def test_finalize_pack_output_wraps_native_ingest_query(temp_directory: Path, sample_query: IngestionQuery) -> None:
+    """Native ingest digest should start with the AI reader notice and include summary metadata."""
+    from gitingest.output_formatter import finalize_pack_output
+    from gitingest.schemas.pack_options import OutputStyle
+
+    sample_query.local_path = temp_directory
+    sample_query.subpath = "/"
+    sample_query.type = None
+
+    summary, tree, content = ingest_query(sample_query)
+    enriched_summary, _tree, _content, digest = finalize_pack_output(
+        summary,
+        tree,
+        content,
+        files_count=8,
+        output_style=OutputStyle.DIGEST,
+    )
+
+    assert "[FOR AI READERS" in digest
+    assert digest.index("[FOR AI READERS") < 100
+    assert "Files analyzed: 8" in digest
+    assert "[FOR AI READERS" in enriched_summary
+
+
 # TODO: Additional tests:
 # - Multiple include patterns, e.g. ["*.txt", "*.py"] or ["/src/*", "*.txt"].
 # - Edge cases with weird file names or deep subdirectory structures.

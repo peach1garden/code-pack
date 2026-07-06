@@ -281,10 +281,12 @@ async def test_run_ingestion_repomix_uses_native_directory_tree(tmp_path: Path, 
         return_value=("summary", repomix_tree, repomix_content, []),
     )
 
-    _summary, tree, content, _files, _alerts = await _run_ingestion(
+    _summary, tree, content, _files, _alerts, digest = await _run_ingestion(
         query,
         PackOptions(output_style=OutputStyle.XML),
     )
+
+    assert "[FOR AI READERS" in digest
 
     assert "Directory structure:" in tree
     assert "└──" in tree or "├──" in tree
@@ -312,7 +314,7 @@ async def test_run_ingestion_repomix_honors_no_directory_structure(tmp_path: Pat
         return_value=("summary", "# Directory Structure\napp.py", "content", []),
     )
 
-    _summary, tree, _content, _files, _alerts = await _run_ingestion(
+    _summary, tree, _content, _files, _alerts, _digest = await _run_ingestion(
         query,
         PackOptions(compress=True, directory_structure=False),
     )
@@ -363,7 +365,8 @@ async def test_process_query_uses_repomix_when_advanced_options(mocker: MockerFi
     mock_clone.assert_awaited_once()
     mock_repomix.assert_awaited_once()
     assert isinstance(result, IngestSuccessResponse)
-    assert result.summary == "summary"
+    assert "summary" in result.summary
+    assert "[FOR AI READERS" in result.summary
 
 
 @pytest.mark.asyncio

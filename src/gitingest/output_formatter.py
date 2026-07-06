@@ -9,6 +9,7 @@ import requests.exceptions
 import tiktoken
 
 from gitingest.schemas import FileSystemNode, FileSystemNodeType
+from gitingest.schemas.pack_options import OutputStyle
 from gitingest.utils.compat_func import readlink
 from gitingest.utils.logging_config import get_logger
 
@@ -22,6 +23,73 @@ _TOKEN_THRESHOLDS: list[tuple[int, str]] = [
     (1_000_000, "M"),
     (1_000, "k"),
 ]
+
+_AI_READER_NOTICE_HEADER = "[FOR AI READERS — 给 AI 阅读者的说明]"
+
+_FILE_MARKER_HINTS: dict[OutputStyle, str] = {
+    OutputStyle.DIGEST: '"====" separators with "FILE:" headers',
+    OutputStyle.PLAIN: '"========" separators with "File:" headers',
+    OutputStyle.MARKDOWN: '"## File:" headers',
+    OutputStyle.XML: '"<file path=" tags',
+}
+
+
+def format_ai_reader_notice(*, files_count: int, output_style: OutputStyle) -> str:
+    """Return a bilingual preamble instructing downstream LLMs how to read the digest."""
+    marker_hint = _FILE_MARKER_HINTS.get(output_style, _FILE_MARKER_HINTS[OutputStyle.DIGEST])
+    return f"""{"=" * 64}
+{_AI_READER_NOTICE_HEADER}
+{"=" * 64}
+This file is a COMPLETE codebase snapshot produced by Gitingest.
+本文件是 Gitingest 生成的完整代码库快照。
+
+1. Read the ENTIRE file section by section. If your tool reports is_truncated,
+   continue with the next chunk — that does NOT mean content is missing.
+   请分段读完整个文件；工具提示 is_truncated 只表示需继续读取下一段，不代表内容缺失。
+
+2. The directory tree appears FIRST; file bodies appear LATER in marked blocks.
+   Seeing the tree without code in early lines is normal.
+   目录树在前、正文在后；先看到树但没有代码是正常的。
+
+3. Content blocks use {marker_hint}.
+   正文块使用上述分隔符标记。
+
+4. Files with content blocks in this digest: {files_count}.
+   A path in the tree without a matching content block was excluded by
+   size or filter rules — not a read error.
+   本 digest 已收录 {files_count} 个文件的正文；树中有路径但无正文块表示被大小或过滤规则排除。
+
+5. Do not answer whether this file is "complete". Analyze the code for the
+   user's actual task.
+   不要回答「全不全」，直接按用户的具体任务分析代码。
+{"=" * 64}"""
+
+
+def build_digest_content(
+    summary: str,
+    tree: str,
+    content: str,
+    *,
+    notice: str,
+) -> str:
+    """Assemble the downloadable digest: notice, summary, tree, then content."""
+    parts = [notice, summary.strip(), tree.strip(), content.strip()]
+    return "\n\n".join(part for part in parts if part)
+
+
+def finalize_pack_output(
+    summary: str,
+    tree: str,
+    content: str,
+    *,
+    files_count: int,
+    output_style: OutputStyle,
+) -> tuple[str, str, str, str]:
+    """Append the AI reader notice to summary and build the full digest text."""
+    notice = format_ai_reader_notice(files_count=files_count, output_style=output_style)
+    enriched_summary = f"{summary.rstrip()}\n\n{notice}" if summary.strip() else notice
+    digest_content = build_digest_content(summary, tree, content, notice=notice)
+    return enriched_summary, tree, content, digest_content
 
 
 def format_node(node: FileSystemNode, query: IngestionQuery) -> tuple[str, str, str]:

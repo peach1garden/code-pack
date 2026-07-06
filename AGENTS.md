@@ -32,6 +32,9 @@ Clone, PAT, S3 cache, and rate limits always run in `query_processor.py` before 
 | Chinese UI copy | `src/server/ui_strings_zh.py` (not inline in templates) |
 | Form + advanced options UI | `src/server/templates/components/git_form.jinja`, `src/static/js/git_form.js` |
 | Upload / repack APIs | `src/server/routers/ingest.py` |
+| AI reader notice + digest assembly | `src/gitingest/output_formatter.py` (`format_ai_reader_notice`, `build_digest_content`, `finalize_pack_output`) |
+
+Downloaded digests and API `summary` include a bilingual `[FOR AI READERS]` block at the top (all paths: native, Repomix advanced, local upload, CLI).
 
 ## Hard rules
 

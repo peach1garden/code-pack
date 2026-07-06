@@ -14,8 +14,9 @@ from urllib.parse import urlparse
 
 from gitingest.clone import clone_repo
 from gitingest.config import MAX_FILE_SIZE
+from gitingest.file_metadata import collect_files_from_tree, parse_repomix_file_metrics
 from gitingest.ingestion import build_filesystem_tree, ingest_query
-from gitingest.output_formatter import format_directory_tree
+from gitingest.output_formatter import finalize_pack_output, format_directory_tree
 from gitingest.query_parser import parse_local_dir_path, parse_remote_repo
 from gitingest.repomix_bridge import RepomixBridgeError, repomix_pack, should_fallback_to_native
 from gitingest.schemas.pack_options import PackOptions
@@ -143,11 +144,11 @@ async def ingest_async(
 
         logger.info("Processing files and generating output")
         resolved_pack_options = pack_options or PackOptions()
-        summary, tree, content = await _run_ingestion(query, resolved_pack_options)
+        summary, tree, content, digest_content = await _run_ingestion(query, resolved_pack_options)
 
         if output:
             logger.debug("Writing output to file", extra={"output_path": output})
-        await _write_output(tree, content=content, target=output)
+        await _write_output(digest_content, target=output)
 
         logger.info("Ingestion completed successfully")
         return summary, tree, content
@@ -229,8 +230,13 @@ def ingest(
     )
 
 
-async def _run_ingestion(query: IngestionQuery, pack_options: PackOptions) -> tuple[str, str, str]:
+async def _run_ingestion(
+    query: IngestionQuery,
+    pack_options: PackOptions,
+) -> tuple[str, str, str, str]:
     """Run native or Repomix ingestion for CLI/API entrypoints."""
+    files_count = 0
+
     if pack_options.needs_repomix_engine():
         repomix_options = pack_options.with_query_patterns(
             include_patterns=query.include_patterns,
@@ -245,18 +251,34 @@ async def _run_ingestion(query: IngestionQuery, pack_options: PackOptions) -> tu
         except RepomixBridgeError:
             if should_fallback_to_native():
                 logger.warning("Repomix failed, falling back to native ingest", extra={"slug": query.slug})
-                return ingest_query(query)
-            raise
+                summary, tree, content = ingest_query(query)
+                files_count = len(collect_files_from_tree(build_filesystem_tree(query)))
+            else:
+                raise
         else:
             for alert in security_alerts:
                 logger.warning("Repomix security: %s", alert)
+            files_count = len(
+                parse_repomix_file_metrics(
+                    repomix_tree + "\n" + content,
+                    repomix_options.repomix_style(),
+                ),
+            )
             if pack_options.directory_structure:
                 tree = format_directory_tree(query, build_filesystem_tree(query))
             else:
                 tree = ""
-            return summary, tree, content
+    else:
+        summary, tree, content = ingest_query(query)
+        files_count = len(collect_files_from_tree(build_filesystem_tree(query)))
 
-    return ingest_query(query)
+    return finalize_pack_output(
+        summary,
+        tree,
+        content,
+        files_count=files_count,
+        output_style=pack_options.output_style,
+    )
 
 
 def _override_branch_and_tag(query: IngestionQuery, branch: str | None, tag: str | None) -> None:
@@ -354,23 +376,20 @@ def _handle_remove_readonly(
     func(path)
 
 
-async def _write_output(tree: str, content: str, target: str | None) -> None:
-    """Write combined output to ``target`` (``"-"`` ⇒ stdout).
+async def _write_output(digest_content: str, *, target: str | None) -> None:
+    """Write combined digest output to ``target`` (``"-"`` ⇒ stdout).
 
     Parameters
     ----------
-    tree : str
-        The tree-like string representation of the file structure.
-    content : str
-        The content of the files in the repository or directory.
+    digest_content : str
+        Full digest text including AI reader notice, summary, tree, and file content.
     target : str | None
         The path to the output file. If ``None``, the results are not written to a file.
 
     """
-    data = f"{tree}\n{content}"
     loop = asyncio.get_running_loop()
     if target == "-":
-        await loop.run_in_executor(None, sys.stdout.write, data)
+        await loop.run_in_executor(None, sys.stdout.write, digest_content)
         await loop.run_in_executor(None, sys.stdout.flush)
     elif target is not None:
-        await loop.run_in_executor(None, Path(target).write_text, data, "utf-8")
+        await loop.run_in_executor(None, Path(target).write_text, digest_content, "utf-8")
