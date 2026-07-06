@@ -260,6 +260,67 @@ async def test_repomix_pack_raises_on_subprocess_failure(tmp_path: Path, monkeyp
 
 
 @pytest.mark.asyncio
+async def test_run_ingestion_repomix_uses_native_directory_tree(tmp_path: Path, mocker: MockerFixture) -> None:
+    from gitingest.query_parser import parse_local_dir_path
+    from server.query_processor import _run_ingestion
+
+    project = tmp_path / "myproj"
+    (project / "agent").mkdir(parents=True)
+    (project / "agent" / "app.py").write_text("x=1", encoding="utf-8")
+
+    query = parse_local_dir_path(str(project))
+    query.ignore_patterns = set()
+    query.include_patterns = None
+
+    repomix_tree = "# Directory Structure\n```\nmyproj/agent/app.py\n```"
+    repomix_content = "================\nFile: agent/app.py\n================\nx=1"
+
+    mocker.patch(
+        "server.query_processor.repomix_pack",
+        new_callable=AsyncMock,
+        return_value=("summary", repomix_tree, repomix_content, []),
+    )
+
+    _summary, tree, content, _files, _alerts = await _run_ingestion(
+        query,
+        PackOptions(output_style=OutputStyle.XML),
+    )
+
+    assert "Directory structure:" in tree
+    assert "└──" in tree or "├──" in tree
+    assert "agent" in tree
+    assert "# Directory Structure" not in tree
+    assert "File: agent/app.py" in content
+
+
+@pytest.mark.asyncio
+async def test_run_ingestion_repomix_honors_no_directory_structure(tmp_path: Path, mocker: MockerFixture) -> None:
+    from gitingest.query_parser import parse_local_dir_path
+    from server.query_processor import _run_ingestion
+
+    project = tmp_path / "myproj"
+    project.mkdir()
+    (project / "app.py").write_text("x=1", encoding="utf-8")
+
+    query = parse_local_dir_path(str(project))
+    query.ignore_patterns = set()
+    query.include_patterns = None
+
+    mocker.patch(
+        "server.query_processor.repomix_pack",
+        new_callable=AsyncMock,
+        return_value=("summary", "# Directory Structure\napp.py", "content", []),
+    )
+
+    _summary, tree, _content, _files, _alerts = await _run_ingestion(
+        query,
+        PackOptions(compress=True, directory_structure=False),
+    )
+
+    assert tree == ""
+
+
+@pytest.mark.asyncio
 async def test_process_query_uses_repomix_when_advanced_options(mocker: MockerFixture) -> None:
     mock_parse = mocker.patch(
         "server.query_processor.parse_remote_repo",

@@ -51,7 +51,7 @@ def format_node(node: FileSystemNode, query: IngestionQuery) -> tuple[str, str, 
         summary += f"File: {node.name}\n"
         summary += f"Lines: {len(node.content.splitlines()):,}\n"
 
-    tree = "Directory structure:\n" + _create_tree_structure(query, node=node)
+    tree = format_directory_tree(query, node)
 
     content = _gather_file_contents(node)
 
@@ -60,6 +60,11 @@ def format_node(node: FileSystemNode, query: IngestionQuery) -> tuple[str, str, 
         summary += f"\nEstimated tokens: {token_estimate}"
 
     return summary, tree, content
+
+
+def format_directory_tree(query: IngestionQuery, node: FileSystemNode) -> str:
+    """Format a filesystem node as the native directory tree section."""
+    return "Directory structure:\n" + _create_tree_structure(query, node=node)
 
 
 def _create_summary_prefix(query: IngestionQuery, *, single_file: bool = False) -> str:

@@ -14,7 +14,8 @@ from urllib.parse import urlparse
 
 from gitingest.clone import clone_repo
 from gitingest.config import MAX_FILE_SIZE
-from gitingest.ingestion import ingest_query
+from gitingest.ingestion import build_filesystem_tree, ingest_query
+from gitingest.output_formatter import format_directory_tree
 from gitingest.query_parser import parse_local_dir_path, parse_remote_repo
 from gitingest.repomix_bridge import RepomixBridgeError, repomix_pack, should_fallback_to_native
 from gitingest.schemas.pack_options import PackOptions
@@ -236,7 +237,7 @@ async def _run_ingestion(query: IngestionQuery, pack_options: PackOptions) -> tu
             ignore_patterns=query.ignore_patterns,
         )
         try:
-            summary, tree, content, security_alerts = await repomix_pack(
+            summary, repomix_tree, content, security_alerts = await repomix_pack(
                 local_path=query.local_path,
                 pack_options=repomix_options,
                 subpath=query.subpath,
@@ -249,6 +250,10 @@ async def _run_ingestion(query: IngestionQuery, pack_options: PackOptions) -> tu
         else:
             for alert in security_alerts:
                 logger.warning("Repomix security: %s", alert)
+            if pack_options.directory_structure:
+                tree = format_directory_tree(query, build_filesystem_tree(query))
+            else:
+                tree = ""
             return summary, tree, content
 
     return ingest_query(query)

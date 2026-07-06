@@ -18,6 +18,7 @@ from gitingest.file_metadata import (
     parse_repomix_file_metrics,
 )
 from gitingest.ingestion import build_filesystem_tree, ingest_query
+from gitingest.output_formatter import format_directory_tree
 from gitingest.query_parser import parse_remote_repo
 from gitingest.repomix_bridge import RepomixBridgeError, repomix_pack, should_fallback_to_native
 from gitingest.schemas.pack_options import PackOptions
@@ -90,15 +91,19 @@ async def _run_ingestion(
             ignore_patterns=query.ignore_patterns,
         )
         try:
-            summary, tree, content, security_alerts = await repomix_pack(
+            summary, repomix_tree, content, security_alerts = await repomix_pack(
                 local_path=query.local_path,
                 pack_options=repomix_options,
                 subpath=query.subpath,
             )
             files = parse_repomix_file_metrics(
-                tree + "\n" + content,
+                repomix_tree + "\n" + content,
                 repomix_options.repomix_style(),
             )
+            if pack_options.directory_structure:
+                tree = format_directory_tree(query, build_filesystem_tree(query))
+            else:
+                tree = ""
             return summary, tree, content, files, security_alerts
         except RepomixBridgeError:
             if should_fallback_to_native():
