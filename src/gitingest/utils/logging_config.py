@@ -102,6 +102,14 @@ def extra_filter(record: dict) -> dict:
     return record
 
 
+def _normalize_log_level(level: str) -> str | int:
+    """Return a Loguru-compatible logging level from environment input."""
+    stripped = level.strip()
+    if stripped.isdecimal():
+        return int(stripped)
+    return stripped
+
+
 class InterceptHandler(logging.Handler):
     """Intercept standard library logging and redirect to loguru."""
 
@@ -138,7 +146,7 @@ def configure_logging() -> None:
     # Check if we're in Kubernetes or production environment
     is_k8s = os.getenv("KUBERNETES_SERVICE_HOST") is not None
     log_format = os.getenv("LOG_FORMAT", "json" if is_k8s else "human")
-    log_level = os.getenv("LOG_LEVEL", "INFO")
+    log_level = _normalize_log_level(os.getenv("LOG_LEVEL", "INFO"))
 
     if log_format.lower() == "json":
         # JSON format for structured logging (Kubernetes/production)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import uuid
 import zipfile
 from pathlib import Path
 from unittest.mock import AsyncMock
@@ -123,6 +124,36 @@ def test_save_uploaded_files_writes_relative_paths(tmp_path: Path) -> None:
     assert (root / "src" / "app.py").read_text(encoding="utf-8") == "print('hi')"
 
 
+def test_save_uploaded_files_preserves_utf8_chinese_bytes(tmp_path: Path) -> None:
+    """Uploaded folder payloads must keep UTF-8 bytes unchanged on disk."""
+    payload = "# 整个Agent智能体\n".encode("utf-8")
+    destination = tmp_path / "upload"
+    root = save_uploaded_files([("agent.py", payload)], destination)
+
+    assert (root / "agent.py").read_bytes() == payload
+
+
+@pytest.mark.asyncio
+async def test_process_local_query_preserves_utf8_chinese(tmp_path: Path) -> None:
+    from gitingest.schemas.pack_options import PackOptions
+    from server.models import IngestSuccessResponse
+    from server.query_processor import process_local_query
+
+    chinese_comment = "整个Agent智能体中的状态记录"
+    payload = f"# {chinese_comment}\ndef log_before_model(): pass\n".encode("utf-8")
+    upload_root = save_uploaded_files([("agent.py", payload)], tmp_path / "upload")
+
+    result = await process_local_query(
+        local_path=upload_root,
+        max_file_size=50,
+        pack_options=PackOptions(),
+    )
+
+    assert isinstance(result, IngestSuccessResponse)
+    assert chinese_comment in result.content
+    assert "æ" not in result.content
+
+
 def test_save_uploaded_files_rejects_windows_drive_path(tmp_path: Path) -> None:
     with pytest.raises(UnsafeArchiveError, match="Unsafe upload path"):
         save_uploaded_files([("C:/tmp/evil.txt", b"bad")], tmp_path / "dest")
@@ -225,6 +256,47 @@ async def test_process_local_query_applies_include_patterns(tmp_path: Path, mock
 
 
 @pytest.mark.asyncio
+async def test_process_local_query_merges_gitignore_before_advanced_pack(
+    tmp_path: Path,
+    mocker: MockerFixture,
+) -> None:
+    from gitingest.schemas.pack_options import OutputStyle, PackOptions
+    from gitingest.utils.pattern_utils import format_ignore_patterns_for_repomix
+    from server.models import IngestSuccessResponse
+    from server.query_processor import process_local_query
+
+    project = tmp_path / "proj"
+    project.mkdir()
+    (project / ".gitignore").write_text("build/\n*.out\n", encoding="utf-8")
+    (project / "main.py").write_text("print('ok')", encoding="utf-8")
+
+    captured: dict[str, object] = {}
+
+    async def fake_run(query, pack_options):  # noqa: ANN001
+        captured["ignore_patterns"] = set(query.ignore_patterns)
+        synced_options = pack_options.with_query_patterns(
+            include_patterns=query.include_patterns,
+            ignore_patterns=query.ignore_patterns,
+        )
+        captured["repomix_ignore_patterns"] = synced_options.ignore_patterns
+        return "summary", "tree", "content", [], []
+
+    mocker.patch("server.query_processor._run_ingestion", side_effect=fake_run)
+
+    result = await process_local_query(
+        local_path=project,
+        max_file_size=50,
+        pack_options=PackOptions(output_style=OutputStyle.XML),
+    )
+
+    assert isinstance(result, IngestSuccessResponse)
+    assert {"build/", "*.out"}.issubset(captured["ignore_patterns"])
+    expected_repomix_patterns = format_ignore_patterns_for_repomix({"build/", "*.out"})
+    for pattern in expected_repomix_patterns.split(","):
+        assert pattern in captured["repomix_ignore_patterns"]
+
+
+@pytest.mark.asyncio
 async def test_process_repack_delegates_to_process_query(mocker: MockerFixture) -> None:
     mock_process = mocker.patch(
         "server.query_processor.process_query",
@@ -232,19 +304,52 @@ async def test_process_repack_delegates_to_process_query(mocker: MockerFixture) 
         return_value="ok",
     )
 
-    await process_repack(
+    request = RepackRequest(
         input_text="https://github.com/octocat/Hello-World",
         max_file_size=50,
-        pattern_type=PatternType.EXCLUDE,
-        pattern="",
-        token=None,
-        pack_options=RepackRequest(
-            input_text="https://github.com/octocat/Hello-World",
-            max_file_size=50,
-            selected_files=["src/main.py"],
-        ).to_pack_options(),
         selected_files=["src/main.py"],
     )
+    await process_repack(request)
 
     mock_process.assert_awaited_once()
     assert mock_process.await_args.kwargs["selected_paths"] == {"src/main.py"}
+
+
+@pytest.mark.asyncio
+async def test_process_repack_uses_local_upload_session(tmp_path: Path, mocker: MockerFixture) -> None:
+    from gitingest.config import TMP_BASE_PATH
+    from server.models import IngestSuccessResponse
+
+    ingest_id = uuid.uuid4()
+    workspace = TMP_BASE_PATH / str(ingest_id) / "files"
+    workspace.mkdir(parents=True)
+    (workspace / "keep.py").write_text("x=1", encoding="utf-8")
+
+    mock_local = mocker.patch(
+        "server.query_processor.process_local_query",
+        new_callable=AsyncMock,
+        return_value=IngestSuccessResponse(
+            repo_url="upload://proj",
+            short_repo_url="upload/proj",
+            summary="ok",
+            digest_url=f"/api/download/file/{ingest_id}",
+            tree="",
+            content="x=1",
+            default_max_file_size=50,
+            pattern_type="exclude",
+            pattern="",
+            ingest_id=str(ingest_id),
+        ),
+    )
+
+    request = RepackRequest(
+        input_text="upload://proj",
+        max_file_size=50,
+        selected_files=["keep.py"],
+        ingest_id=str(ingest_id),
+    )
+    await process_repack(request)
+
+    mock_local.assert_awaited_once()
+    assert mock_local.await_args.kwargs["upload_id"] == ingest_id
+    assert mock_local.await_args.kwargs["pack_options"].include_patterns == "keep.py"

@@ -8,7 +8,13 @@ from enum import Enum, auto
 from typing import TYPE_CHECKING
 
 from gitingest.utils.compat_func import readlink
-from gitingest.utils.file_utils import _decodes, _get_preferred_encodings, _read_chunk
+from gitingest.utils.file_utils import (
+    _CHUNK_SIZE,
+    _decodes,
+    _get_preferred_encodings,
+    _is_valid_utf8,
+    _looks_binary,
+)
 from gitingest.utils.notebook import process_notebook
 
 if TYPE_CHECKING:
@@ -134,28 +140,40 @@ class FileSystemNode:  # pylint: disable=too-many-instance-attributes
             except Exception as exc:
                 return f"Error processing notebook: {exc}"
 
-        chunk = _read_chunk(self.path)
-
-        if chunk is None:
+        try:
+            raw = self.path.read_bytes()
+        except OSError:
             return "Error reading file"
 
-        if chunk == b"":
+        if raw == b"":
             return "[Empty file]"
 
-        if not _decodes(chunk, "utf-8"):
+        sample = raw[:_CHUNK_SIZE]
+
+        if _looks_binary(sample):
             return "[Binary file]"
 
-        # Find the first encoding that decodes the sample
-        good_enc: str | None = next(
-            (enc for enc in _get_preferred_encodings() if _decodes(chunk, encoding=enc)),
-            None,
-        )
+        if raw.startswith(b"\xef\xbb\xbf"):
+            return raw.decode("utf-8-sig")
+        if _is_valid_utf8(raw):
+            return raw.decode("utf-8")
 
-        if good_enc is None:
+        candidate_encodings = [enc for enc in _get_preferred_encodings(sample) if _decodes(sample, encoding=enc)]
+
+        if not candidate_encodings:
             return "Error: Unable to decode file with available encodings"
 
+        last_error: Exception | None = None
+        for encoding in candidate_encodings:
+            try:
+                with self.path.open(encoding=encoding) as fp:
+                    return fp.read()
+            except (OSError, UnicodeDecodeError) as exc:
+                last_error = exc
+
+        if last_error is None:
+            return "Error: Unable to decode file with available encodings"
         try:
-            with self.path.open(encoding=good_enc) as fp:
-                return fp.read()
-        except (OSError, UnicodeDecodeError) as exc:
-            return f"Error reading file with {good_enc!r}: {exc}"
+            return self.path.read_text(encoding="utf-8", errors="replace")
+        except OSError as exc:
+            return f"Error reading file: {exc}"

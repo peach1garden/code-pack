@@ -15,21 +15,47 @@ except locale.Error:
     locale.setlocale(locale.LC_ALL, "C")
 
 _CHUNK_SIZE = 1024  # bytes
+_NUL_BINARY_THRESHOLD = 0.30
 
 
-def _get_preferred_encodings() -> list[str]:
+def _is_valid_utf8(data: bytes) -> bool:
+    """Return ``True`` when *data* is a well-formed UTF-8 byte sequence."""
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    return True
+
+
+def _get_preferred_encodings(chunk: bytes | None = None) -> list[str]:
     """Get list of encodings to try, prioritized for the current platform.
+
+    Parameters
+    ----------
+    chunk : bytes | None
+        Optional leading bytes used to detect UTF-16 BOM markers.
 
     Returns
     -------
     list[str]
-        List of encoding names to try in priority order, starting with the
-        platform's default encoding followed by common fallback encodings.
+        List of encoding names to try in priority order.
 
     """
-    encodings = [locale.getpreferredencoding(), "utf-8", "utf-16", "utf-16le", "utf-8-sig", "latin"]
+    encodings = ["utf-8-sig", "utf-8"]
+
+    if chunk:
+        if chunk.startswith(b"\xff\xfe"):
+            encodings.extend(["utf-16", "utf-16le"])
+        elif chunk.startswith(b"\xfe\xff"):
+            encodings.append("utf-16")
+
     if platform.system() == "Windows":
-        encodings += ["cp1252", "iso-8859-1"]
+        encodings.extend(["gbk", "cp936"])
+
+    locale_encoding = locale.getpreferredencoding()
+    if locale_encoding:
+        encodings.append(locale_encoding)
+
     return list(dict.fromkeys(encodings))
 
 
@@ -75,3 +101,17 @@ def _decodes(chunk: bytes, encoding: str) -> bool:
     except UnicodeDecodeError:
         return False
     return True
+
+
+def _looks_binary(chunk: bytes) -> bool:
+    """Return ``True`` when a byte sample is likely binary data.
+
+    UTF-16 text contains frequent NUL bytes, so NUL presence alone is too
+    aggressive. Treat it as binary only when NULs dominate the sample and no
+    Unicode BOM identifies it as UTF-16 text.
+    """
+    if not chunk:
+        return False
+    if chunk.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return False
+    return chunk.count(b"\x00") / len(chunk) > _NUL_BINARY_THRESHOLD

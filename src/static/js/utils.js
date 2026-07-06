@@ -223,6 +223,30 @@ function setButtonLoadingState(submitButton, isLoading) {
     submitButton.classList.add('bg-[#ffb14d]');
 }
 
+// Build payload for repack (Git URL or local upload session).
+function buildLastIngestPayload(data) {
+    const ingestForm = document.getElementById('ingestForm');
+    const payload = ingestForm ? collectFormData(ingestForm) : {};
+
+    if (data.repo_url) {
+        payload.input_text = data.repo_url;
+    }
+    if (data.ingest_id) {
+        payload.ingest_id = data.ingest_id;
+    }
+    if (data.pattern_type) {
+        payload.pattern_type = data.pattern_type;
+    }
+    if (data.pattern != null) {
+        payload.pattern = data.pattern;
+    }
+    if (data.default_max_file_size != null) {
+        payload.max_file_size = data.default_max_file_size;
+    }
+
+    return payload;
+}
+
 // Helper function to handle successful response
 function handleSuccessfulResponse(data) {
     // Show results section
@@ -231,12 +255,7 @@ function handleSuccessfulResponse(data) {
 
     // Store the digest_url for download functionality
     window.currentDigestUrl = data.digest_url;
-
-    const ingestForm = document.getElementById('ingestForm');
-
-    if (ingestForm) {
-        window.lastIngestPayload = collectFormData(ingestForm);
-    }
+    window.lastIngestPayload = buildLastIngestPayload(data);
 
     // Optional Repomix metadata blocks
     renderSecurityAlerts(data.security_alerts);

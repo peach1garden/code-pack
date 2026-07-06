@@ -121,6 +121,7 @@ class RepackRequest(IngestRequest):
     """Request model for repacking a subset of files from a repository."""
 
     selected_files: list[str] = Field(..., min_length=1, description="Paths to include in the repack")
+    ingest_id: str | None = Field(default=None, description="Upload session ID for local repack")
 
     @field_validator("selected_files")
     @classmethod

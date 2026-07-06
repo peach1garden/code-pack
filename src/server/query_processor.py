@@ -5,11 +5,13 @@ from __future__ import annotations
 import os
 import shutil
 import stat
+import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 from uuid import UUID
 
 from gitingest.clone import clone_repo
+from gitingest.config import TMP_BASE_PATH
 from gitingest.file_metadata import (
     collect_files_from_tree,
     compute_top_files,
@@ -28,6 +30,7 @@ from server.models import (
     IngestResponse,
     IngestSuccessResponse,
     PatternType,
+    RepackRequest,
     S3Metadata,
 )
 from server.s3_utils import (
@@ -535,24 +538,62 @@ async def process_query(
     )
 
 
-async def process_repack(
-    input_text: str,
-    max_file_size: int,
-    pattern_type: PatternType,
-    pattern: str,
-    token: str | None,
-    pack_options: PackOptions,
-    selected_files: list[str],
-) -> IngestResponse:
-    """Re-ingest a repository limited to the selected file paths."""
+def _resolve_upload_source_dir(ingest_id: uuid.UUID) -> Path | None:
+    """Locate extracted upload files for a prior ingest session."""
+    workspace = (TMP_BASE_PATH / str(ingest_id)).resolve()
+    if not str(workspace).startswith(str(TMP_BASE_PATH.resolve())):
+        return None
+
+    files_dir = workspace / "files"
+    if files_dir.is_dir() and any(files_dir.iterdir()):
+        return files_dir
+
+    extracted_dir = workspace / "extracted"
+    if extracted_dir.is_dir():
+        children = [path for path in extracted_dir.iterdir() if path.is_dir()]
+        if len(children) == 1 and len(list(extracted_dir.iterdir())) == 1:
+            return children[0]
+        if any(extracted_dir.iterdir()):
+            return extracted_dir
+
+    return None
+
+
+async def process_repack(repack_request: RepackRequest) -> IngestResponse:
+    """Re-ingest using only the selected file paths."""
+    if repack_request.ingest_id or repack_request.input_text.startswith("upload://"):
+        return await _process_local_repack(repack_request)
+
     return await process_query(
-        input_text=input_text,
-        max_file_size=max_file_size,
-        pattern_type=pattern_type,
-        pattern=pattern,
-        token=token,
-        pack_options=pack_options,
-        selected_paths=set(selected_files),
+        input_text=repack_request.input_text,
+        max_file_size=repack_request.max_file_size,
+        pattern_type=repack_request.pattern_type,
+        pattern=repack_request.pattern,
+        token=repack_request.token,
+        pack_options=repack_request.to_pack_options(),
+        selected_paths=set(repack_request.selected_files),
+    )
+
+
+async def _process_local_repack(repack_request: RepackRequest) -> IngestResponse:
+    """Re-pack selected files from a prior local upload session."""
+    if not repack_request.ingest_id:
+        return IngestErrorResponse(error="缺少上传会话 ID，请重新上传后再试。")
+
+    try:
+        ingest_id = uuid.UUID(repack_request.ingest_id)
+    except ValueError:
+        return IngestErrorResponse(error="无效的上传会话 ID。")
+
+    source_dir = _resolve_upload_source_dir(ingest_id)
+    if source_dir is None:
+        return IngestErrorResponse(error="上传会话已过期或不存在，请重新上传后再试。")
+
+    return await process_local_query(
+        local_path=source_dir,
+        max_file_size=repack_request.max_file_size,
+        pack_options=repack_request.to_pack_options(),
+        upload_id=ingest_id,
     )
 
 

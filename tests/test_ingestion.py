@@ -12,11 +12,96 @@ from typing import TYPE_CHECKING, TypedDict
 import pytest
 
 from gitingest.ingestion import ingest_query
+from gitingest.schemas import FileSystemNode, FileSystemNodeType
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from gitingest.query_parser import IngestionQuery
+
+
+def test_utf8_chinese_comments_in_python_file(tmp_path: Path) -> None:
+    """Regression: UTF-8 Chinese comments must not become Latin-1 mojibake."""
+    source = tmp_path / "agent.py"
+    source.write_bytes(
+        b"# \xe6\x95\xb4\xe4\xb8\xaaAgent\xe6\x99\xba\xe8\x83\xbd\xe4\xbd\x93\n"
+        b"def log_before_model(): pass\n",
+    )
+
+    node = FileSystemNode(
+        name=source.name,
+        type=FileSystemNodeType.FILE,
+        path_str=source.name,
+        path=source,
+    )
+
+    assert "整个Agent" in node.content
+    assert "æ" not in node.content
+
+
+def test_utf16_python_file_is_read_as_text(tmp_path: Path) -> None:
+    """UTF-16 source files should be packed as text, not reported as binary."""
+    source = tmp_path / "agent_tools.py"
+    source.write_text("print('hello')\n", encoding="utf-16")
+
+    node = FileSystemNode(
+        name=source.name,
+        type=FileSystemNodeType.FILE,
+        path_str=source.name,
+        path=source,
+    )
+
+    assert "[Binary file]" not in node.content
+    assert "print('hello')" in node.content
+
+
+def test_nul_heavy_file_is_reported_as_binary(tmp_path: Path) -> None:
+    """Files dominated by NUL bytes should still be reported as binary."""
+    binary_file = tmp_path / "image.bin"
+    binary_file.write_bytes(b"\x00" * 80 + b"abc" + b"\x00" * 20)
+
+    node = FileSystemNode(
+        name=binary_file.name,
+        type=FileSystemNodeType.FILE,
+        path_str=binary_file.name,
+        path=binary_file,
+    )
+
+    assert node.content == "[Binary file]"
+
+
+def test_file_reading_falls_back_when_sample_encoding_fails_later(tmp_path: Path, monkeypatch) -> None:
+    """A later decode failure should try the next encoding instead of returning an error."""
+    source = tmp_path / "react_agent.py"
+    source.write_bytes(("#" * 1030 + "€\nprint('ok')\n").encode("utf-8"))
+    monkeypatch.setattr("gitingest.schemas.filesystem._get_preferred_encodings", lambda: ["cp936", "utf-8"])
+
+    node = FileSystemNode(
+        name=source.name,
+        type=FileSystemNodeType.FILE,
+        path_str=source.name,
+        path=source,
+    )
+
+    assert "Error reading file" not in node.content
+    assert "print('ok')" in node.content
+
+
+def test_file_reading_falls_back_after_utf16_truncated_data(tmp_path: Path, monkeypatch) -> None:
+    """A false UTF-16 sample match should fall back to UTF-8 for the complete file."""
+    source = tmp_path / "middleware.py"
+    source.write_bytes(b"#" * 1024 + b"\nprint('ok')\n")
+    monkeypatch.setattr("gitingest.schemas.filesystem._get_preferred_encodings", lambda: ["utf-16", "utf-8"])
+
+    node = FileSystemNode(
+        name=source.name,
+        type=FileSystemNodeType.FILE,
+        path_str=source.name,
+        path=source,
+    )
+
+    assert "truncated data" not in node.content
+    assert "print('ok')" in node.content
 
 
 def test_run_ingest_query(temp_directory: Path, sample_query: IngestionQuery) -> None:
